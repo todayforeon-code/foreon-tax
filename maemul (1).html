@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>매물 지도</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font-family: "Malgun Gothic", sans-serif; color: #222; }
+  body { display: flex; }
+  #side { width: 300px; overflow-y: auto; border-right: 1px solid #ddd; }
+  #side h1 { font-size: 18px; margin: 16px; }
+  #map { flex: 1; }
+  #msg { display: none; padding: 24px; font-size: 18px; line-height: 1.7; }
+  #pick { display: block; width: calc(100% - 32px); border: 0; font: inherit; margin: 0 16px; padding: 12px; border-radius: 8px; background: #1457c8; color: #fff; text-align: center; font-weight: bold; cursor: pointer; }
+  #pick:hover, #pick:focus { background: #0d3f94; }
+  #share { display: block; width: calc(100% - 32px); margin: 8px 16px 0; padding: 10px; border: 1px solid #1457c8; border-radius: 8px; background: #fff; color: #1457c8; font: inherit; font-weight: bold; cursor: pointer; }
+  #office { padding: 14px 16px; border-top: 1px solid #ddd; background: #f6f7f9; font-size: 13px; line-height: 1.6; white-space: pre-line; }
+  #office:empty { display: none; }
+  #ver { margin: 10px 16px 0; padding: 6px 10px; border-radius: 6px; background: #fff3cd; color: #5c4300; font-size: 13px; line-height: 1.5; }
+  .shared #pick, .shared #share, .shared #ver { display: none; }
+  #dlg { width: min(420px, 92vw); border: 0; border-radius: 12px; padding: 20px; box-shadow: 0 8px 40px rgba(0,0,0,.4); }
+  #dlg h2 { margin: 0 0 8px; font-size: 18px; }
+  #dlg p, #dlg label { font-size: 14px; line-height: 1.5; }
+  #dlg textarea { width: 100%; margin: 6px 0 12px; padding: 8px; font: inherit; font-size: 14px; }
+  #dlg div { text-align: right; }
+  #dlg button { margin-left: 8px; padding: 9px 16px; border: 1px solid #1457c8; border-radius: 8px; background: #fff; color: #1457c8; font: inherit; cursor: pointer; }
+  #dlgOk { background: #1457c8 !important; color: #fff !important; }
+  #status { margin: 12px 16px; font-size: 13px; line-height: 1.5; color: #555; }
+  #status.bad { color: #b42318; }
+  .item { display: block; width: 100%; padding: 12px 16px; border: 0; border-top: 1px solid #eee; background: #fff; text-align: left; font: inherit; cursor: pointer; }
+  .item .more { display: none; margin-top: 4px; }
+  .item.on .more { display: block; }
+  .item.on { background: #eef4ff; }
+  .item .fold { float: right; font-size: 12px; color: #1457c8; }
+  .item .fold::after { content: "자세히 ▼"; }
+  .item.on .fold::after { content: "접기 ▲"; }
+  #toggle { position: fixed; z-index: 500; top: 12px; left: 312px; padding: 9px 12px; border: 1px solid #999; border-radius: 8px; background: #fff; font: inherit; font-size: 13px; font-weight: bold; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+  .closed #side { display: none; }
+  .closed #toggle { left: 12px; }
+  .item:hover, .item:focus { background: #eef4ff; }
+  .name { font-weight: bold; }
+  .price { color: #1457c8; font-weight: bold; margin: 3px 0; }
+  .addr { font-size: 13px; color: #555; }
+  .warn { font-size: 13px; color: #b42318; }
+  .popup { width: 250px; max-height: 260px; overflow-y: auto; padding: 12px; font-size: 14px; line-height: 1.5; }
+  .popup > div + div { border-top: 1px solid #ddd; margin-top: 8px; padding-top: 8px; }
+  .popup { position: relative; background: #fff; border-radius: 10px; box-shadow: 0 3px 14px rgba(0,0,0,.35); white-space: normal; cursor: auto; }
+  .card.sum { text-align: center; }
+  .card.sum b, .card.sum span { padding-left: 14px; padding-right: 14px; }
+  .move { margin-top: 6px; padding: 6px 10px; border: 1px solid #1457c8; border-radius: 6px; background: #fff; color: #1457c8; font: inherit; font-size: 13px; cursor: pointer; }
+  .close { position: absolute; top: 4px; right: 4px; width: 32px; height: 32px; border: 0; background: none; font-size: 20px; cursor: pointer; }
+  .card { position: relative; display: block; margin: 0 0 9px; padding: 0; border: 2px solid var(--c); border-radius: 9px; background: #fff; font: inherit; text-align: left; white-space: nowrap; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+  .card::after { content: ""; position: absolute; left: 50%; bottom: -9px; margin-left: -7px; border: 7px solid transparent; border-top-color: var(--c); border-bottom: 0; }
+  .card b { display: block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; padding: 3px 9px; background: var(--c); color: #fff; font-size: 12px; border-radius: 5px 5px 0 0; }
+  .card span { display: block; padding: 4px 9px; font-size: 13px; color: #444; }
+  .card strong { color: var(--c); }
+  .card i { position: absolute; top: -10px; right: -10px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #1457c8; color: #fff; font: bold 12px/20px sans-serif; text-align: center; }
+  #filters { display: flex; gap: 6px; margin: 0 16px 12px; }
+  #filters select { flex: 1; min-width: 0; padding: 7px 4px; border: 1px solid #bbb; border-radius: 8px; background: #fff; font: inherit; font-size: 13px; }
+  @media (max-width: 640px) { body { flex-direction: column-reverse; } #side { width: 100%; height: 40%; border: 0; } #toggle { top: auto; left: 12px; bottom: calc(40% + 12px); } .closed #toggle { bottom: 28px; } }
+</style>
+</head>
+<body>
+<script>window.SHARED = {"office": "투데이부동산\n임미화\n서울 강동구 양재대로1360,스테이션5 1155호\n11740-2021-00064\n010-2044-8026", "fixed": {"올림픽파크포레온": [37.52617978769759, 127.15475494417605]}};</script>
+<div id="side"><h1>매물 목록</h1>
+  <button id="pick" type="button">시트 다시 불러오기</button>
+  <button id="share" type="button">고객용 파일 만들기</button>
+  <div id="ver">모으기 버전</div>
+  <div id="status">매물을 불러오는 중...</div>
+  <div id="filters">
+    <select id="fDeal" aria-label="거래"><option value="">거래 전체</option></select>
+    <select id="fPrice" aria-label="금액"><option value="">금액 전체</option><option value="0-100000">10억 미만</option><option value="100000-200000">10억~20억</option><option value="200000-300000">20억~30억</option><option value="300000-1e15">30억 이상</option></select>
+    <select id="fPy" aria-label="평형"><option value="">평형 전체</option><option value="0-20">20평 미만</option><option value="20-30">20평대</option><option value="30-40">30평대</option><option value="40-1e9">40평 이상</option></select>
+  </div><div id="list"></div><div id="office"></div></div>
+<div id="map"></div>
+<button id="toggle" type="button">◀ 목록 닫기</button>
+<div id="msg"></div>
+<dialog id="dlg">
+  <h2>고객용 파일 만들기</h2>
+  <p id="dlgCount"></p>
+  <label for="officeText">고객 화면 아래에 보일 중개사무소 정보</label>
+  <textarea id="officeText" rows="6" placeholder="중개사무소 이름&#10;대표자 이름&#10;사무소 주소&#10;전화번호&#10;등록번호"></textarea>
+  <div><button id="dlgCancel" type="button">취소</button><button id="dlgOk" type="button">만들기</button></div>
+</dialog>
+
+<script src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=f90fee07c9c3c3e156f1d39782dbe2c9&libraries=services&autoload=false"></script>
+<script>
+  // 매물이 적힌 구글 시트 (웹에 게시한 csv 주소)
+  var SHEET = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vR_DK_a4kr9oEXts-u9UIX66tZqx6-ysfEB8Nxk8ul3VEmpslD8NI_5L1ZbbT-YI6vxBPJpASJFqq6n/pub?gid=0&single=true&output=csv';
+
+  // 시트 첫 줄에 필요한 제목: 매물명, 주소, 거래, 가격(단위:만원), 평형, 동
+  // 그 밖의 칸(면적, 층 등)은 핀을 눌렀을 때 함께 나옵니다. 아래 단어가 든 칸은 표시하지 않습니다.
+  // 주소 표시: false = 동까지만, true = 번지까지 전체
+  var SHOW_FULL = true;
+  var HIDE = /소유|집주인|임대인|임차인|성명|연락처|전화|휴대폰|핸드폰|비밀번호|비번|주민|^호$|호수|호실/;
+
+  // 고객용 파일에는 넣지 않는 내부용 칸
+  var PRIVATE = /메모|비고|특이|내부|참고|수수료|중개보수|사유|출처|담당/;
+
+  // 호수를 지우고 동까지만 남기기 (5호선 같은 말은 그대로)
+  function noHo(t) {
+    return String(t || '').replace(/(^|\s)([0-9A-Za-z]+동)\s*-?\s*\d+(-\d+)?호?(?=\s|$)/g, '$1$2')
+      .replace(/(제|지하|[A-Za-z])?\s*\d+(-\d+)?\s*호(?!선)/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  var DONG = /(^|\s)([0-9]{1,4}|[A-Za-z])동(?=\s|$)/;
+  function dongNo(cell, texts) {
+    var m = /^제?\s*(\d{1,4}|[A-Za-z가-하])(?=\s*(동|-|\/|$))/.exec(cell);
+    if (m) return m[1];
+    for (var i = 0; i < texts.length; i++) { m = DONG.exec(texts[i]); if (m) return m[2]; }
+    return '';
+  }
+  function noDong(t) { return t.replace(DONG, ' ').replace(/\s+/g, ' ').trim(); }
+
+  function status(text, bad) {
+    var el = document.getElementById('status');
+    el.textContent = text; el.className = bad ? 'bad' : '';
+  }
+  function parseCsv(t) {
+    var rows = [], row = [], v = '', q = false;
+    t = t.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+    for (var i = 0; i < t.length; i++) {
+      var c = t[i];
+      if (q) { if (c === '"') { if (t[i + 1] === '"') { v += '"'; i++; } else q = false; } else v += c; }
+      else if (c === '"') q = true;
+      else if (c === ',') { row.push(v); v = ''; }
+      else if (c === '\n') { row.push(v); rows.push(row); row = []; v = ''; }
+      else v += c;
+    }
+    row.push(v); rows.push(row);
+    return rows;
+  }
+  function readRows(rows) {
+      for (var h = 0; h < Math.min(rows.length, 20); h++) {
+        var head = rows[h].map(function (c) { return String(c).replace(/\s/g, ''); });
+        var col = function (re) { return head.findIndex(function (c) { return re.test(c); }); };
+        var a = col(/주소|소재지/);
+        if (a < 0) continue;
+        var m = col(/매물명|단지명|건물명|^이름$/), d = col(/^거래/), p = col(/가격|금액|매매가/), y = col(/평형|평수|^평$|\(평\)/), u = col(/^(동|동번호|해당동|동호수?|동[\/,·]호수?)$/);
+        if (m < 0 && p < 0) continue;
+        var out = [];
+        rows.slice(h + 1).forEach(function (r) {
+          var get = function (i) { return i < 0 ? '' : String(r[i]).trim(); };
+          if (!get(a) && !get(m)) return;
+          var nm = noHo(get(m)), ad = noHo(get(a)), no = dongNo(get(u), [nm, ad]);
+          nm = noDong(nm); ad = noDong(ad);
+          var x = { name: nm || (SHOW_FULL ? ad : cutAddr(ad)), addr: ad, no: no, deal: get(d), price: get(p), py: get(y).replace(/평(형)?$/, ''), extra: [] };
+          head.forEach(function (t, i) {
+            if (t && [a, m, d, p, y, u].indexOf(i) < 0 && get(i) && !HIDE.test(t)) { var v = noHo(get(i)); if (v) x.extra.push(t + ': ' + v); }
+          });
+          out.push(x);
+        });
+        return out;
+      }
+    return null;
+  }
+
+  function won(v) {
+    if (!v) return '가격 미기재';
+    var t = v.replace(/,/g, '');
+    if (!/^\d+(\.\d+)?$/.test(t)) return v;   // "5000/150"처럼 숫자가 아니면 적힌 그대로
+    var p = +t, a = Math.floor(p / 10000), b = p % 10000;
+    if (!a) return b.toLocaleString() + '만원';
+    return a.toLocaleString() + '억' + (b ? ' ' + b.toLocaleString() + '만원' : '원');
+  }
+  function num(v) { var t = String(v || '').replace(/,/g, ''); return /^\d+(\.\d+)?$/.test(t) ? +t : NaN; }
+  function gu(x) { var m = /(\S+[구군])(?=\s|$)/.exec(x.addr) || /(\S+시)(?=\s|$)/.exec(x.addr); return m ? m[1] : ''; }
+  // 동(읍·면·리)까지만 남기기. 동이 없는 도로명주소는 구까지만 남김
+  function cutAddr(a) {
+    var out = [], w = String(a || '').trim().split(/\s+/);
+    for (var i = 0; i < w.length; i++) {
+      if (/\d/.test(w[i]) && !/^[가-힣]+\d*(동|가)$/.test(w[i])) break;
+      if (/(로|길)$/.test(w[i])) break;
+      out.push(w[i]);
+      if (/(동|가|리)$/.test(w[i]) && i > 0) break;
+    }
+    return out.join(' ');
+  }
+  function dongOf(r) {
+    var parts = [r.address, r.road_address].filter(function (p) { return p && p.region_3depth_name; })[0];
+    return parts ? [parts.region_1depth_name, parts.region_2depth_name, parts.region_3depth_name].filter(Boolean).join(' ') : '';
+  }
+  // 지도를 줄이면 모으기: 숫자가 클수록 더 많이 줄인 상태
+  var BY_GU = 8;      // 이 단계부터 구·시별로 모음
+  var BY_COMPLEX = 6; // 이 단계부터 단지별로 모음
+  var COLORS = ['#c2410c', '#0f766e', '#6d28d9', '#1d4ed8', '#be185d', '#4d7c0f'];
+  function line(parent, cls, text) {
+    var d = document.createElement('div');
+    d.className = cls; d.textContent = text; parent.appendChild(d);
+  }
+  function title(x) { return x.name + (x.no ? ' ' + x.no + '동' : ''); }
+  function fill(parent, x) {
+    line(parent, 'name', title(x));
+    line(parent, 'price', (x.deal || '거래 미기재') + ' ' + won(x.price));
+    if (x.py) line(parent, 'addr', x.py + '평');
+    line(parent, 'addr', SHOW_FULL ? (x.addr || '주소 미기재') : (x.dong || cutAddr(x.addr) || '주소 미기재'));
+    x.extra.forEach(function (t) { line(parent, 'addr', t); });
+    if (x.note) line(parent, 'warn', x.note);
+  }
+
+  function start() {
+    var map = new kakao.maps.Map(document.getElementById('map'),
+      { center: new kakao.maps.LatLng(37.5205, 127.1370), level: 5 });
+    map.addControl(new kakao.maps.ZoomControl(), kakao.maps.ControlPosition.RIGHT);
+    var geocoder = new kakao.maps.services.Geocoder();
+    var places = new kakao.maps.services.Places();
+    var OK = kakao.maps.services.Status.OK;
+    var popup = new kakao.maps.CustomOverlay({ yAnchor: 1.05, zIndex: 100, clickable: true });
+
+    var cards = [], singles = [], drawn = 0, turn = 0, current = [], label = '', colors = {};
+    var el = function (id) { return document.getElementById(id); };
+
+    // 1) 주소로 찾기 → 2) 없으면 매물명으로 대략 찾기
+    // 3) 동 번호가 있으면 그 동의 위치 찾기 (직접 지정한 위치가 있으면 그 위치가 우선)
+    var fixed = {};
+    try { fixed = JSON.parse(localStorage.getItem('positions')) || {}; } catch (e) {}
+    function plain(t) { return t.replace(/아파트|\s/g, ''); }
+    function locate(x) {
+      return locateBase(x).then(function () {
+        var f = fixed[title(x)];
+        if (f) { x.lat = f[0]; x.lng = f[1]; x.note = ''; return; }
+        if (!x.no || x.lat === undefined) return;
+        return new Promise(function (done) {
+          places.keywordSearch(x.name + ' ' + x.no + '동', function (r, s) {
+            var hit = s === OK && r.filter(function (p) {
+              var n = plain(p.place_name);
+              return n.indexOf(plain(x.name)) >= 0 && new RegExp('(^|[^0-9A-Za-z])' + x.no + '동$').test(n);
+            })[0];
+            if (hit) { x.lat = +hit.y; x.lng = +hit.x; x.note = ''; }
+            else x.note = x.no + '동 위치를 찾지 못해 단지 위치에 표시했습니다. [위치 지정]으로 옮길 수 있습니다.';
+            done();
+          }, { location: new kakao.maps.LatLng(x.lat, x.lng), radius: 2000 });
+        });
+      });
+    }
+    var moving = null;
+    function startMove(x) {
+      moving = title(x); popup.setMap(null);
+      status('지도에서 "' + moving + '" 건물을 누르세요. (취소: Esc)');
+    }
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && moving) { moving = null; render(false); } });
+    kakao.maps.event.addListener(map, 'click', function (e) {
+      if (!moving) return;
+      var p = [e.latLng.getLat(), e.latLng.getLng()];
+      fixed[moving] = p;
+      try { localStorage.setItem('positions', JSON.stringify(fixed)); } catch (err) {}
+      current.forEach(function (x) { if (title(x) === moving) { x.lat = p[0]; x.lng = p[1]; x.note = ''; } });
+      moving = null; render(false);
+    });
+    function locateBase(x) {
+      return new Promise(function (done) {
+        var q = x.addr.replace(/(로|길|동|리|가)(\d+(?:-\d+)?)(?=\s|$)/g, '$1 $2');
+        var byAddr = function (f) { if (q) geocoder.addressSearch(q, f); else f([], ''); };
+        byAddr(function (r, s) {
+          if (s === OK && r.length) { x.lat = +r[0].y; x.lng = +r[0].x; x.dong = dongOf(r[0]); return done(); }
+          places.keywordSearch(x.name, function (r2, s2) {
+            if (s2 === OK && r2.length) {
+              x.lat = +r2[0].y; x.lng = +r2[0].x;
+              x.dong = cutAddr(r2[0].address_name);
+              x.note = '주소를 찾지 못해 매물명으로 표시한 대략적인 위치입니다.';
+            } else {
+              x.note = '위치를 찾지 못했습니다. 주소를 확인하세요.';
+            }
+            done();
+          });
+        });
+      });
+    }
+
+    // 많은 매물도 5건씩 나누어 찾기
+    function locateAll(list, mine) {
+      var next = 0, done = 0;
+      function work() {
+        if (next >= list.length || mine !== turn) return Promise.resolve();
+        return locate(list[next++]).then(function () {
+          done++;
+          if (mine === turn) status('위치를 찾는 중... ' + done + ' / ' + list.length);
+          return work();
+        });
+      }
+      return Promise.all([work(), work(), work(), work(), work()]);
+    }
+
+    function draw(list, name) {
+      var mine = ++turn;
+      popup.setMap(null);
+      cards.forEach(function (c) { c.setMap(null); });
+      cards = []; el('list').textContent = '';
+      status('위치를 찾는 중...');
+      locateAll(list, mine).then(function () {
+        if (mine !== turn) return;
+        if (window.SHARED) list.forEach(function (x) { x.note = ''; });
+        current = list; label = name; colors = {};
+        list.forEach(function (x) { var g = gu(x); if (!colors[g]) colors[g] = COLORS[Object.keys(colors).length % COLORS.length]; });
+        var deals = list.map(function (x) { return x.deal; }).filter(function (d, i, a) { return d && a.indexOf(d) === i; });
+        el('fDeal').length = 1;
+        deals.forEach(function (d) { el('fDeal').add(new Option(d, d)); });
+        el('fPrice').value = ''; el('fPy').value = '';
+        render(true);
+      });
+    }
+
+    function within(id, v) {
+      var r = el(id).value;
+      if (!r) return true;
+      r = r.split('-'); v = num(v);
+      return v >= +r[0] && v < +r[1];
+    }
+
+    // 확대 정도에 따라 구별 → 단지별 → 동별 카드로 바꾸기
+    function layout() {
+      cards.forEach(function (c) { c.setMap(null); });
+      cards = [];
+      var lv = map.getLevel(), sets = {};
+      drawn = lv;
+      el('ver').textContent = '모으기 버전 · 지도 단계 ' + lv + ' · ' + (lv >= BY_GU ? '구별로 모음' : lv >= BY_COMPLEX ? '단지별로 모음' : '동별로 펼침');
+      if (lv >= BY_COMPLEX) popup.setMap(null);
+      singles.forEach(function (s, i) {
+        var k = lv >= BY_GU ? (gu(s.x) || '기타') : lv >= BY_COMPLEX ? gu(s.x) + '|' + s.x.name : String(i);
+        (sets[k] = sets[k] || []).push(s);
+      });
+      Object.keys(sets).forEach(function (k) {
+        var set = sets[k];
+        if (lv < BY_GU && set.length === 1) { set[0].overlay.setMap(map); cards.push(set[0].overlay); return; }
+        var n = 0, lat = 0, lng = 0, bounds = new kakao.maps.LatLngBounds();
+        set.forEach(function (s) {
+          n += s.g.length; lat += s.g[0].lat; lng += s.g[0].lng;
+          bounds.extend(new kakao.maps.LatLng(s.g[0].lat, s.g[0].lng));
+        });
+        var center = new kakao.maps.LatLng(lat / set.length, lng / set.length);
+        var card = document.createElement('button');
+        card.className = 'card sum'; card.style.setProperty('--c', colors[gu(set[0].x)]);
+        var b = document.createElement('b'); b.textContent = lv >= BY_GU ? k : set[0].x.name;
+        var sp = document.createElement('span'), st = document.createElement('strong');
+        st.textContent = n + '건'; sp.appendChild(st);
+        card.appendChild(b); card.appendChild(sp);
+        // 누르면 한 단계 펼쳐질 만큼 확대
+        card.onclick = function () {
+          var max = (lv >= BY_GU ? BY_GU : BY_COMPLEX) - 1;
+          if (set.length > 1) map.setBounds(bounds, 90, 90, 40, 90);
+          if (set.length === 1 || map.getLevel() > max) { map.setLevel(set.length === 1 ? 4 : max); map.setCenter(center); }
+        };
+        cards.push(new kakao.maps.CustomOverlay({ map: map, position: center, content: card, yAnchor: 1, zIndex: 1, clickable: true }));
+      });
+    }
+    el('toggle').onclick = function () {
+      var c = map.getCenter();
+      var closed = document.body.classList.toggle('closed');
+      el('toggle').textContent = closed ? '☰ 매물 목록' : '◀ 목록 닫기';
+      map.relayout(); map.setCenter(c);
+    };
+    kakao.maps.event.addListener(map, 'zoom_changed', layout);
+    kakao.maps.event.addListener(map, 'idle', function () { if (map.getLevel() !== drawn) layout(); });
+
+    function render(fit) {
+      popup.setMap(null);
+      cards.forEach(function (c) { c.setMap(null); });
+      cards = []; el('list').textContent = '';
+      var list = current.filter(function (x) {
+        return (!el('fDeal').value || x.deal === el('fDeal').value) && within('fPrice', x.price) && within('fPy', x.py);
+      });
+      singles = [];
+      var groups = {}, bounds = new kakao.maps.LatLngBounds(), last;
+      list.forEach(function (x) {
+        x.show = null;
+        if (x.lat === undefined) return;
+        var k = x.lat.toFixed(5) + ',' + x.lng.toFixed(5);   // 같은 위치는 카드 하나로
+        (groups[k] = groups[k] || []).push(x);
+      });
+      Object.keys(groups).forEach(function (k) {
+        var g = groups[k], pos = new kakao.maps.LatLng(g[0].lat, g[0].lng);
+        // 여러 건이면 가장 낮은 가격을 대표로
+        var top = g.slice().sort(function (a, b) { return (num(a.price) || Infinity) > (num(b.price) || Infinity) ? 1 : -1; })[0];
+        if (g.length === 1) top = g[0];
+        var card = document.createElement('button');
+        card.className = 'card'; card.style.setProperty('--c', colors[gu(top)]);
+        var b = document.createElement('b'); b.textContent = g.every(function (x) { return title(x) === title(top); }) ? title(top) : top.name; card.appendChild(b);
+        var sp = document.createElement('span');
+        var left = top.py ? top.py + '평' : top.deal;
+        sp.textContent = left ? left + ' · ' : '';
+        var st = document.createElement('strong');
+        st.textContent = won(top.price).replace('만원', '만').replace('억원', '억');
+        sp.appendChild(st); card.appendChild(sp);
+        if (g.length > 1) { var n = document.createElement('i'); n.textContent = g.length; card.appendChild(n); }
+
+        var box = document.createElement('div');
+        box.className = 'popup';
+        g.forEach(function (x) { var d = document.createElement('div'); fill(d, x);
+          if (window.SHARED) { box.appendChild(d); return; }
+          var mv = document.createElement('button');
+          mv.className = 'move'; mv.textContent = '위치 지정'; mv.onclick = function () { startMove(x); };
+          d.appendChild(mv); box.appendChild(d); });
+        var x0 = document.createElement('button');
+        x0.className = 'close'; x0.textContent = '×'; x0.setAttribute('aria-label', '닫기');
+        x0.onclick = function () { popup.setMap(null); };
+        box.appendChild(x0);
+
+        var overlay = new kakao.maps.CustomOverlay({ position: pos, content: card, yAnchor: 1, zIndex: 1, clickable: true });
+        singles.push({ overlay: overlay, g: g, x: top });
+        function open() { popup.setContent(box); popup.setPosition(pos); popup.setMap(map); }
+        card.onclick = open;
+        card.onmouseenter = function () { overlay.setZIndex(50); };   // 겹친 카드는 마우스를 올리면 앞으로
+        card.onmouseleave = function () { overlay.setZIndex(1); };
+        g.forEach(function (x) { x.show = function () {
+          if (map.getLevel() >= BY_COMPLEX) { map.setLevel(4); map.setCenter(pos); } else map.panTo(pos);
+          open();
+        }; });
+        bounds.extend(pos); last = pos;
+      });
+      if (fit && singles.length > 1) map.setBounds(bounds, 90, 90, 40, 90);
+      else if (fit && last) map.setCenter(last);
+      layout();
+      list.forEach(function (x) {
+        var b = document.createElement('button');
+        b.className = 'item'; b.setAttribute('aria-expanded', 'false');
+        line(b, 'fold', '');
+        line(b, 'name', title(x));
+        line(b, 'price', (x.deal || '거래 미기재') + ' ' + won(x.price) + (x.py ? ' · ' + x.py + '평' : ''));
+        var more = document.createElement('div'); more.className = 'more';
+        line(more, 'addr', x.addr || '주소 미기재');
+        x.extra.forEach(function (t) { line(more, 'addr', t); });
+        b.appendChild(more);
+        if (x.note) line(b, 'warn', x.note);
+        // 누르면 펼치고 지도에서 보여주기, 다시 누르면 접기
+        b.onclick = function () {
+          var was = b.classList.contains('on');
+          [].forEach.call(el('list').children, function (o) { o.classList.remove('on'); o.setAttribute('aria-expanded', 'false'); });
+          if (was) { popup.setMap(null); return; }
+          b.classList.add('on'); b.setAttribute('aria-expanded', 'true');
+          if (x.show) x.show();
+        };
+        el('list').appendChild(b);
+      });
+      var check = list.filter(function (x) { return x.note; }).length;
+      status((label ? label + ' · ' : '') + '매물 ' + list.length + '건' + (list.length < current.length ? ' (전체 ' + current.length + '건)' : '') + (check ? ' · 주소 확인 필요 ' + check + '건' : ''));
+    }
+    ['fDeal', 'fPrice', 'fPy'].forEach(function (id) { el(id).onchange = function () { render(false); }; });
+
+    function load() {
+      status('매물을 불러오는 중...');
+      return fetch(SHEET, { cache: 'no-store' }).then(function (r) {
+        if (!r.ok) throw new Error(r.status);
+        return r.text();
+      }).then(function (t) {
+        var list = readRows(parseCsv(t));
+        if (!list) return status(window.SHARED ? '매물을 준비 중입니다.' : '시트의 제목 줄을 찾지 못했습니다. 첫 줄에 매물명, 주소, 거래, 가격 칸이 있는지 확인하세요.', true);
+        if (window.SHARED) list.forEach(function (x) { x.extra = x.extra.filter(function (e) { return !PRIVATE.test(e.split(':')[0]); }); });
+        draw(list, window.SHARED ? '' : '구글 시트');
+      }).catch(function () {
+        status(window.SHARED ? '매물을 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요.' : '구글 시트를 불러오지 못했습니다. 인터넷 연결과 시트의 웹 게시 상태를 확인하세요.', true);
+      });
+    }
+
+    if (window.SHARED) {
+      document.body.className = 'shared';
+      el('office').textContent = window.SHARED.office;
+      fixed = window.SHARED.fixed;
+      load();
+      return;
+    }
+    el('pick').onclick = load;
+
+    el('share').onclick = function () {
+      if (!current.length) { status('매물을 불러온 뒤에 눌러주세요.', true); return; }
+      el('dlgCount').textContent = '고객 화면은 열 때마다 구글 시트의 매물을 보여줍니다. 직접 지정한 동 위치도 함께 들어갑니다.';
+      try { el('officeText').value = localStorage.getItem('office') || ''; } catch (e) {}
+      el('dlg').showModal();
+    };
+    el('dlgCancel').onclick = function () { el('dlg').close(); };
+    el('dlgOk').onclick = function () {
+      var office = el('officeText').value.trim();
+      try { localStorage.setItem('office', office); } catch (e) {}
+      fetch(location.pathname, { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (html) {
+        var data = JSON.stringify({ office: office, fixed: fixed }).replace(/</g, '\\u003c').replace(/\u2028|\u2029/g, ' ');
+        html = html.replace('<body>', function () { return '<body>\n<script>window.SHARED = ' + data + ';<\/script>'; });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+        a.download = 'maemul.html'; a.click();
+        el('dlg').close();
+        status('고객용 파일 maemul.html을 다운로드 폴더에 만들었습니다.');
+      }).catch(function () { el('dlg').close(); status('고객용 파일을 만들지 못했습니다. 검은 창이 켜져 있는지 확인하세요.', true); });
+    };
+
+    load();
+  }
+
+  if (window.kakao && kakao.maps) {
+    kakao.maps.load(start);
+  } else {
+    document.getElementById('map').style.display = 'none';
+    document.getElementById('side').style.display = 'none';
+    document.getElementById('toggle').style.display = 'none';
+    var msg = document.getElementById('msg');
+    msg.style.display = 'block';
+    msg.textContent = '지도를 불러오지 못했습니다. 주소창이 http://localhost:8080 인지 확인하세요. 현재 주소: ' + location.href;
+  }
+</script>
+</body>
+</html>
