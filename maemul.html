@@ -12,8 +12,8 @@
   #side h1 { font-size: 18px; margin: 16px; }
   #map { flex: 1; }
   #msg { display: none; padding: 24px; font-size: 18px; line-height: 1.7; }
-  #pick { display: block; margin: 0 16px; padding: 12px; border-radius: 8px; background: #1457c8; color: #fff; text-align: center; font-weight: bold; cursor: pointer; }
-  #pick:hover, #pick:focus-within { background: #0d3f94; }
+  #pick { display: block; width: calc(100% - 32px); border: 0; font: inherit; margin: 0 16px; padding: 12px; border-radius: 8px; background: #1457c8; color: #fff; text-align: center; font-weight: bold; cursor: pointer; }
+  #pick:hover, #pick:focus { background: #0d3f94; }
   #share { display: block; width: calc(100% - 32px); margin: 8px 16px 0; padding: 10px; border: 1px solid #1457c8; border-radius: 8px; background: #fff; color: #1457c8; font: inherit; font-weight: bold; cursor: pointer; }
   #office { padding: 14px 16px; border-top: 1px solid #ddd; background: #f6f7f9; font-size: 13px; line-height: 1.6; white-space: pre-line; }
   #office:empty { display: none; }
@@ -25,7 +25,6 @@
   #dlg div { text-align: right; }
   #dlg button { margin-left: 8px; padding: 9px 16px; border: 1px solid #1457c8; border-radius: 8px; background: #fff; color: #1457c8; font: inherit; cursor: pointer; }
   #dlgOk { background: #1457c8 !important; color: #fff !important; }
-  #file { position: absolute; opacity: 0; width: 1px; height: 1px; }
   #status { margin: 12px 16px; font-size: 13px; line-height: 1.5; color: #555; }
   #status.bad { color: #b42318; }
   .item { display: block; width: 100%; padding: 12px 16px; border: 0; border-top: 1px solid #eee; background: #fff; text-align: left; font: inherit; cursor: pointer; }
@@ -51,11 +50,11 @@
 </style>
 </head>
 <body>
-<script>window.SHARED = {"office":"투데이부동산\n임미화\n서울 강동구 양재대로1360,스테이션5 1155호\n11740-2021-00064\n010-2044-8026","list":[{"name":"올림픽파크포레온","no":"403","addr":"서울 강동구 양재대로1300","deal":"매매","price":"255000","py":"34","lat":37.5244169291298,"lng":127.141504204871,"extra":[]},{"name":"올림픽파크포레온","no":"110","addr":"서울 강동구 양재대로1300","deal":"매매","price":"250000","py":"34","lat":37.5269227948673,"lng":127.139076639599,"extra":[]},{"name":"올림픽선수기자촌","no":"123","addr":"서울 송파구 방이동 89","deal":"매매","price":"245000","py":"34","lat":37.510757083703396,"lng":127.13194133550668,"extra":[]},{"name":"올림픽파크포레온","no":"418","addr":"서울 강동구 양재대로1300","deal":"매매","price":"228000","py":"25","lat":37.5237324537495,"lng":127.141265348868,"extra":[]}]};</script>
+<script>window.SHARED = {"office":"투데이부동산\n임미화\n서울 강동구 양재대로1360,스테이션5 1155호\n11740-2021-00064\n010-2044-8026","fixed":{"올림픽파크포레온":[37.52617978769759,127.15475494417605]}};</script>
 <div id="side"><h1>매물 목록</h1>
-  <label id="pick">엑셀 파일 선택<input type="file" id="file" accept=".xlsx,.xls"></label>
+  <button id="pick" type="button">시트 다시 불러오기</button>
   <button id="share" type="button">고객용 파일 만들기</button>
-  <div id="status">매물장 엑셀 파일을 선택하면 지도에 매물이 표시됩니다.</div>
+  <div id="status">매물을 불러오는 중...</div>
   <div id="filters">
     <select id="fDeal" aria-label="거래"><option value="">거래 전체</option></select>
     <select id="fPrice" aria-label="금액"><option value="">금액 전체</option><option value="0-100000">10억 미만</option><option value="100000-200000">10억~20억</option><option value="200000-300000">20억~30억</option><option value="300000-1e15">30억 이상</option></select>
@@ -73,7 +72,10 @@
 
 <script src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=f90fee07c9c3c3e156f1d39782dbe2c9&libraries=services&autoload=false"></script>
 <script>
-  // 엑셀 첫 줄에 필요한 제목: 매물명, 주소, 거래, 가격(단위:만원), 평형, 동
+  // 매물이 적힌 구글 시트 (웹에 게시한 csv 주소)
+  var SHEET = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vR_DK_a4kr9oEXts-u9UIX66tZqx6-ysfEB8Nxk8ul3VEmpslD8NI_5L1ZbbT-YI6vxBPJpASJFqq6n/pub?gid=0&single=true&output=csv';
+
+  // 시트 첫 줄에 필요한 제목: 매물명, 주소, 거래, 가격(단위:만원), 평형, 동
   // 그 밖의 칸(면적, 층 등)은 핀을 눌렀을 때 함께 나옵니다. 아래 단어가 든 칸은 표시하지 않습니다.
   // 주소 표시: false = 동까지만, true = 번지까지 전체
   var SHOW_FULL = true;
@@ -100,10 +102,21 @@
     var el = document.getElementById('status');
     el.textContent = text; el.className = bad ? 'bad' : '';
   }
-  function readBook(buf) {
-    var wb = XLSX.read(buf, { type: 'array' });
-    for (var n = 0; n < wb.SheetNames.length; n++) {
-      var rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[n]], { header: 1, raw: true, defval: '' });
+  function parseCsv(t) {
+    var rows = [], row = [], v = '', q = false;
+    t = t.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+    for (var i = 0; i < t.length; i++) {
+      var c = t[i];
+      if (q) { if (c === '"') { if (t[i + 1] === '"') { v += '"'; i++; } else q = false; } else v += c; }
+      else if (c === '"') q = true;
+      else if (c === ',') { row.push(v); v = ''; }
+      else if (c === '\n') { row.push(v); rows.push(row); row = []; v = ''; }
+      else v += c;
+    }
+    row.push(v); rows.push(row);
+    return rows;
+  }
+  function readRows(rows) {
       for (var h = 0; h < Math.min(rows.length, 20); h++) {
         var head = rows[h].map(function (c) { return String(c).replace(/\s/g, ''); });
         var col = function (re) { return head.findIndex(function (c) { return re.test(c); }); };
@@ -125,7 +138,6 @@
         });
         return out;
       }
-    }
     return null;
   }
 
@@ -220,7 +232,7 @@
     });
     function locateBase(x) {
       return new Promise(function (done) {
-        var q = x.addr.replace(/(로|길)(\d+(?:-\d+)?)(?=\s|$)/g, '$1 $2');
+        var q = x.addr.replace(/(로|길|동|리|가)(\d+(?:-\d+)?)(?=\s|$)/g, '$1 $2');
         var byAddr = function (f) { if (q) geocoder.addressSearch(q, f); else f([], ''); };
         byAddr(function (r, s) {
           if (s === OK && r.length) { x.lat = +r[0].y; x.lng = +r[0].x; x.dong = dongOf(r[0]); return done(); }
@@ -258,8 +270,9 @@
       cards.forEach(function (c) { c.setMap(null); });
       cards = []; el('list').textContent = '';
       status('위치를 찾는 중...');
-      (window.SHARED ? Promise.resolve() : locateAll(list, mine)).then(function () {
+      locateAll(list, mine).then(function () {
         if (mine !== turn) return;
+        if (window.SHARED) list.forEach(function (x) { x.note = ''; });
         current = list; label = name; colors = {};
         list.forEach(function (x) { var g = gu(x); if (!colors[g]) colors[g] = COLORS[Object.keys(colors).length % COLORS.length]; });
         var deals = list.map(function (x) { return x.deal; }).filter(function (d, i, a) { return d && a.indexOf(d) === i; });
@@ -341,16 +354,33 @@
     }
     ['fDeal', 'fPrice', 'fPy'].forEach(function (id) { el(id).onchange = function () { render(false); }; });
 
+    function load() {
+      status('매물을 불러오는 중...');
+      return fetch(SHEET, { cache: 'no-store' }).then(function (r) {
+        if (!r.ok) throw new Error(r.status);
+        return r.text();
+      }).then(function (t) {
+        var list = readRows(parseCsv(t));
+        if (!list) return status(window.SHARED ? '매물을 준비 중입니다.' : '시트의 제목 줄을 찾지 못했습니다. 첫 줄에 매물명, 주소, 거래, 가격 칸이 있는지 확인하세요.', true);
+        if (window.SHARED) list.forEach(function (x) { x.extra = x.extra.filter(function (e) { return !PRIVATE.test(e.split(':')[0]); }); });
+        draw(list, window.SHARED ? '' : '구글 시트');
+      }).catch(function () {
+        status(window.SHARED ? '매물을 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요.' : '구글 시트를 불러오지 못했습니다. 인터넷 연결과 시트의 웹 게시 상태를 확인하세요.', true);
+      });
+    }
+
     if (window.SHARED) {
       document.body.className = 'shared';
       el('office').textContent = window.SHARED.office;
-      draw(window.SHARED.list, '');
+      fixed = window.SHARED.fixed;
+      load();
       return;
     }
+    el('pick').onclick = load;
 
     el('share').onclick = function () {
-      if (!current.length) { status('먼저 엑셀 파일을 선택하세요.', true); return; }
-      el('dlgCount').textContent = '지금 불러온 매물 ' + current.length + '건이 모두 들어갑니다. 호수와 메모·비고 칸은 빠집니다.';
+      if (!current.length) { status('매물을 불러온 뒤에 눌러주세요.', true); return; }
+      el('dlgCount').textContent = '고객 화면은 열 때마다 구글 시트의 매물을 보여줍니다. 직접 지정한 동 위치도 함께 들어갑니다.';
       try { el('officeText').value = localStorage.getItem('office') || ''; } catch (e) {}
       el('dlg').showModal();
     };
@@ -358,13 +388,8 @@
     el('dlgOk').onclick = function () {
       var office = el('officeText').value.trim();
       try { localStorage.setItem('office', office); } catch (e) {}
-      var list = current.map(function (x) {
-        return { name: x.name, no: x.no, addr: x.addr, deal: x.deal, price: x.price, py: x.py, lat: x.lat, lng: x.lng,
-          extra: x.extra.filter(function (t) { return !PRIVATE.test(t.split(':')[0]); }) };
-      });
       fetch(location.pathname, { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (html) {
-        var data = JSON.stringify({ office: office, list: list }).replace(/</g, '\\u003c').replace(/\u2028|\u2029/g, ' ');
-        html = html.replace(/<script src="https:\/\/cdn[^>]*><\/script>\n/, '');
+        var data = JSON.stringify({ office: office, fixed: fixed }).replace(/</g, '\\u003c').replace(/\u2028|\u2029/g, ' ');
         html = html.replace('<body>', function () { return '<body>\n<script>window.SHARED = ' + data + ';<\/script>'; });
         var a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
@@ -374,26 +399,7 @@
       }).catch(function () { el('dlg').close(); status('고객용 파일을 만들지 못했습니다. 검은 창이 켜져 있는지 확인하세요.', true); });
     };
 
-    document.getElementById('file').addEventListener('change', function () {
-      var input = this, f = input.files[0];
-      if (!f) return;
-      if (!window.XLSX) { status('엑셀 읽기 기능을 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침하세요.', true); input.value = ''; return; }
-      f.arrayBuffer().then(function (buf) {
-        var list = readBook(buf);
-        if (!list) return status('제목 줄을 찾지 못했습니다. 엑셀에 매물명, 주소, 거래, 가격 칸이 있는지 확인하세요.', true);
-        if (!list.length) return status('엑셀에 매물이 없습니다.', true);
-        try { localStorage.setItem('listings', JSON.stringify({ label: f.name, list: list })); } catch (e) {}
-        draw(list, f.name);
-      }).catch(function () {
-        status('파일을 읽지 못했습니다. 엑셀 파일이 맞는지, 암호가 걸려 있지 않은지 확인하세요.', true);
-      }).then(function () { input.value = ''; });   // 같은 파일도 다시 선택할 수 있게
-    });
-
-    // 지난번에 불러온 매물 다시 보여주기
-    try {
-      var saved = JSON.parse(localStorage.getItem('listings'));
-      if (saved && saved.list) draw(saved.list, saved.label);
-    } catch (e) {}
+    load();
   }
 
   if (window.kakao && kakao.maps) {
