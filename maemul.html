@@ -29,6 +29,15 @@
   #status { margin: 12px 16px; font-size: 13px; line-height: 1.5; color: #555; }
   #status.bad { color: #b42318; }
   .item { display: block; width: 100%; padding: 12px 16px; border: 0; border-top: 1px solid #eee; background: #fff; text-align: left; font: inherit; cursor: pointer; }
+  .item .more { display: none; margin-top: 4px; }
+  .item.on .more { display: block; }
+  .item.on { background: #eef4ff; }
+  .item .fold { float: right; font-size: 12px; color: #1457c8; }
+  .item .fold::after { content: "자세히 ▼"; }
+  .item.on .fold::after { content: "접기 ▲"; }
+  #toggle { position: fixed; z-index: 500; top: 12px; left: 312px; padding: 9px 12px; border: 1px solid #999; border-radius: 8px; background: #fff; font: inherit; font-size: 13px; font-weight: bold; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+  .closed #side { display: none; }
+  .closed #toggle { left: 12px; }
   .item:hover, .item:focus { background: #eef4ff; }
   .name { font-weight: bold; }
   .price { color: #1457c8; font-weight: bold; margin: 3px 0; }
@@ -49,7 +58,7 @@
   .card i { position: absolute; top: -10px; right: -10px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #1457c8; color: #fff; font: bold 12px/20px sans-serif; text-align: center; }
   #filters { display: flex; gap: 6px; margin: 0 16px 12px; }
   #filters select { flex: 1; min-width: 0; padding: 7px 4px; border: 1px solid #bbb; border-radius: 8px; background: #fff; font: inherit; font-size: 13px; }
-  @media (max-width: 640px) { body { flex-direction: column-reverse; } #side { width: 100%; height: 40%; border: 0; } }
+  @media (max-width: 640px) { body { flex-direction: column-reverse; } #side { width: 100%; height: 40%; border: 0; } #toggle { top: auto; left: 12px; bottom: calc(40% + 12px); } .closed #toggle { bottom: 28px; } }
 </style>
 </head>
 <body>
@@ -65,6 +74,7 @@
     <select id="fPy" aria-label="평형"><option value="">평형 전체</option><option value="0-20">20평 미만</option><option value="20-30">20평대</option><option value="30-40">30평대</option><option value="40-1e9">40평 이상</option></select>
   </div><div id="list"></div><div id="office"></div></div>
 <div id="map"></div>
+<button id="toggle" type="button">◀ 목록 닫기</button>
 <div id="msg"></div>
 <dialog id="dlg">
   <h2>고객용 파일 만들기</h2>
@@ -333,6 +343,12 @@
         cards.push(new kakao.maps.CustomOverlay({ map: map, position: center, content: card, yAnchor: 1, zIndex: 1, clickable: true }));
       });
     }
+    el('toggle').onclick = function () {
+      var c = map.getCenter();
+      var closed = document.body.classList.toggle('closed');
+      el('toggle').textContent = closed ? '☰ 매물 목록' : '◀ 목록 닫기';
+      map.relayout(); map.setCenter(c);
+    };
     kakao.maps.event.addListener(map, 'zoom_changed', layout);
     kakao.maps.event.addListener(map, 'idle', function () { if (map.getLevel() !== drawn) layout(); });
 
@@ -396,8 +412,23 @@
       layout();
       list.forEach(function (x) {
         var b = document.createElement('button');
-        b.className = 'item'; fill(b, x);
-        if (x.show) b.onclick = x.show;
+        b.className = 'item'; b.setAttribute('aria-expanded', 'false');
+        line(b, 'fold', '');
+        line(b, 'name', title(x));
+        line(b, 'price', (x.deal || '거래 미기재') + ' ' + won(x.price) + (x.py ? ' · ' + x.py + '평' : ''));
+        var more = document.createElement('div'); more.className = 'more';
+        line(more, 'addr', x.addr || '주소 미기재');
+        x.extra.forEach(function (t) { line(more, 'addr', t); });
+        b.appendChild(more);
+        if (x.note) line(b, 'warn', x.note);
+        // 누르면 펼치고 지도에서 보여주기, 다시 누르면 접기
+        b.onclick = function () {
+          var was = b.classList.contains('on');
+          [].forEach.call(el('list').children, function (o) { o.classList.remove('on'); o.setAttribute('aria-expanded', 'false'); });
+          if (was) { popup.setMap(null); return; }
+          b.classList.add('on'); b.setAttribute('aria-expanded', 'true');
+          if (x.show) x.show();
+        };
         el('list').appendChild(b);
       });
       var check = list.filter(function (x) { return x.note; }).length;
@@ -458,6 +489,7 @@
   } else {
     document.getElementById('map').style.display = 'none';
     document.getElementById('side').style.display = 'none';
+    document.getElementById('toggle').style.display = 'none';
     var msg = document.getElementById('msg');
     msg.style.display = 'block';
     msg.textContent = '지도를 불러오지 못했습니다. 주소창이 http://localhost:8080 인지 확인하세요. 현재 주소: ' + location.href;
