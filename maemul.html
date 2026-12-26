@@ -495,5 +495,27 @@
     msg.textContent = '지도를 불러오지 못했습니다. 주소창이 http://localhost:8080 인지 확인하세요. 현재 주소: ' + location.href;
   }
 </script>
+<!-- ===== 흐르는 띠 시작 ===== -->
+<style>
+  body { padding-top: 40px; }
+  #band { position: fixed; z-index: 600; top: 0; left: 0; right: 0; height: 40px; overflow: hidden; background: #111; color: #fff; }
+  #band .run { display: flex; width: max-content; animation: bandMove 25s linear infinite; }
+  #band .row { display: flex; justify-content: space-around; min-width: 100vw; }
+  #band .row span { padding: 0 24px; font-size: 15px; font-weight: bold; line-height: 40px; white-space: nowrap; }
+  #band b { color: #ffd84d; }
+  #band:hover .run { animation-play-state: paused; }
+  @keyframes bandMove { to { transform: translateX(-50%); } }
+  @media (min-width: 641px) { #toggle { top: 52px; } }
+</style>
+<div id="band"><div class="run"><div class="row">
+  <span>★ 단지에서 <b>먼저 팔릴 매물</b></span>
+  <span>★ 우리 사이트 <b>최저가 매물</b></span>
+  <span>★ 새로 나온 <b>신규 매물</b></span>
+</div></div></div>
+<script>
+  // 글자 줄을 하나 더 복사해 끊기지 않게 이어 줌
+  (function () { var r = document.querySelector('#band .row'), c = r.cloneNode(true); c.setAttribute('aria-hidden', 'true'); r.parentNode.appendChild(c); })();
+</script>
+<!-- ===== 흐르는 띠 끝 ===== -->
 </body>
 </html>
